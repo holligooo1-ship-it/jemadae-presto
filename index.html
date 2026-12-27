@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JEMADAE-PRESTO</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { background: #0f172a; color: #f8fafc; font-family: system-ui, sans-serif; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; }
+    input, select, textarea { background: #0f172a; border: 1px solid #475569; color: white; border-radius: 8px; padding: 10px; width: 100%; }
+    button { cursor: pointer; }
+  </style>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+  <div class="max-w-5xl mx-auto">
+
+    <!-- HEADER -->
+    <header class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl md:text-3xl font-extrabold text-emerald-400">💰 JEMADAE-PRESTO</h1>
+        <p class="text-slate-400 text-sm">Control de créditos y préstamos</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="abrirModal('modalCliente')" class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold px-4 py-2 rounded-lg">+ Cliente</button>
+        <button onclick="abrirModal('modalPrestamo')" class="bg-blue-500 hover:bg-blue-600 text-white font-bold px-4 py-2 rounded-lg">+ Préstamo</button>
+        <button onclick="abrirModal('modalPago')" class="bg-amber-400 hover:bg-amber-500 text-slate-950 font-bold px-4 py-2 rounded-lg">+ Pago</button>
+        <button onclick="abrirModal('modalConfig')" class="bg-slate-700 hover:bg-slate-600 px-3 py-2 rounded-lg">⚙️</button>
+      </div>
+    </header>
+
+    <!-- PANTALLA CONFIGURACION SI FALTA -->
+    <div id="pantallaConfig" class="hidden card p-6 text-center space-y-4">
+      <h2 class="text-xl font-bold text-amber-400">Configuración inicial</h2>
+      <p class="text-slate-300">Pega aquí los datos de tu proyecto de Supabase:</p>
+      <input id="setupUrl" placeholder="Project URL (https://xxxx.supabase.co)" />
+      <input id="setupKey" placeholder="anon public key" />
+      <button onclick="guardarConfig()" class="bg-emerald-500 text-slate-950 font-bold px-6 py-2 rounded-lg">Guardar y conectar</button>
+    </div>
+
+    <!-- APP PRINCIPAL -->
+    <div id="appPrincipal" class="hidden space-y-6">
+      <!-- RESUMEN -->
+      <section class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="card p-4">
+          <p class="text-slate-400 text-xs">Capital Prestado</p>
+          <p id="resPrestado" class="text-xl font-bold text-white mt-1">$0</p>
+        </div>
+        <div class="card p-4">
+          <p class="text-slate-400 text-xs">Total Recuperado</p>
+          <p id="resRecuperado" class="text-xl font-bold text-emerald-400 mt-1">$0</p>
+        </div>
+        <div class="card p-4">
+          <p class="text-slate-400 text-xs">Saldo por Cobrar</p>
+          <p id="resSaldo" class="text-xl font-bold text-amber-400 mt-1">$0</p>
+        </div>
+        <div class="card p-4">
+          <p class="text-slate-400 text-xs">Intereses Generados</p>
+          <p id="resIntereses" class="text-xl font-bold text-blue-400 mt-1">$0</p>
+        </div>
+      </section>
+
+      <!-- PESTAÑAS -->
+      <div class="flex gap-2 border-b border-slate-700 pb-2 overflow-x-auto">
+        <button onclick="cambiarTab('prestamos')" id="tab-prestamos" class="px-4 py-2 rounded-lg font-bold bg-emerald-500 text-slate-950">Préstamos</button>
+        <button onclick="cambiarTab('clientes')" id="tab-clientes" class="px-4 py-2 rounded-lg font-bold text-slate-300 hover:bg-slate-800">Clientes</button>
+        <button onclick="cambiarTab('pagos')" id="tab-pagos" class="px-4 py-2 rounded-lg font-bold text-slate-300 hover:bg-slate-800">Pagos</button>
+      </div>
+
+      <div id="vista-prestamos" class="space-y-3"></div>
+      <div id="vista-clientes" class="hidden space-y-3"></div>
+      <div id="vista-pagos" class="hidden space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- MODAL CLIENTE -->
+  <div id="modalCliente" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+    <div class="card p-6 w-full max-w-md space-y-3">
+      <h3 class="text-lg font-bold text-emerald-400">Nuevo Cliente</h3>
+      <input id="cliNombre" placeholder="Nombre completo *" />
+      <input id="cliCedula" placeholder="Cédula" />
+      <input id="cliWhatsapp" placeholder="WhatsApp (ej: 3001234567)" />
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="cerrarModal('modalCliente')" class="px-4 py-2 rounded-lg bg-slate-700">Cancelar</button>
+        <button onclick="guardarCliente()" class="px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 font-bold">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PRESTAMO -->
+  <div id="modalPrestamo" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+    <div class="card p-6 w-full max-w-md space-y-3">
+      <h3 class="text-lg font-bold text-blue-400">Nuevo Préstamo</h3>
+      <select id="presCliente"></select>
+      <input id="presMonto" type="number" placeholder="Monto prestado *" />
+      <input id="presInteres" type="number" placeholder="Interés % (ej: 20)" value="0" />
+      <input id="presFecha" type="date" />
+      <input id="presNotas" placeholder="Notas (opcional)" />
+      <p id="presPreview" class="text-sm text-amber-300"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="cerrarModal('modalPrestamo')" class="px-4 py-2 rounded-lg bg-slate-700">Cancelar</button>
+        <button onclick="guardarPrestamo()" class="px-4 py-2 rounded-lg bg-blue-500 font-bold">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PAGO -->
+  <div id="modalPago" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+    <div class="card p-6 w-full max-w-md space-y-3">
+      <h3 class="text-lg font-bold text-amber-400">Registrar Pago</h3>
+      <select id="pagoPrestamo"></select>
+      <input id="pagoMonto" type="number" placeholder="Monto del pago *" />
+      <select id="pagoMetodo">
+        <option value="Efectivo">Efectivo</option>
+        <option value="Digital">Digital (Transferencia / Nequi / Daviplata)</option>
+      </select>
+      <input id="pagoFecha" type="date" />
+      <input id="pagoNota" placeholder="Nota (opcional)" />
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="cerrarModal('modalPago')" class="px-4 py-2 rounded-lg bg-slate-700">Cancelar</button>
+        <button onclick="guardarPago()" class="px-4 py-2 rounded-lg bg-amber-400 text-slate-950 font-bold">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CONFIG -->
+  <div id="modalConfig" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+    <div class="card p-6 w-full max-w-md space-y-3">
+      <h3 class="text-lg font-bold">Configuración Supabase</h3>
+      <input id="cfgUrl" placeholder="Project URL" />
+      <input id="cfgKey" placeholder="anon public key" />
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="cerrarModal('modalConfig')" class="px-4 py-2 rounded-lg bg-slate-700">Cerrar</button>
+        <button onclick="guardarConfig()" class="px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 font-bold">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let supabaseClient = null;
+    let clientes = [], prestamos = [], pagos = [];
+
+    const fmt = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
+    const formatCOP = n => fmt.format(Number(n) || 0);
+    const hoy = () => new Date().toISOString().split('T')[0];
+
+    function abrirModal(id) {
+      document.getElementById(id).classList.remove('hidden');
+      if (id === 'modalPrestamo') llenarSelectClientes();
+      if (id === 'modalPago') llenarSelectPrestamos();
+    }
+    function cerrarModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+    function guardarConfig() {
+      const url = document.getElementById('setupUrl')?.value.trim() || document.getElementById('cfgUrl').value.trim();
+      const key = document.getElementById('setupKey')?.value.trim() || document.getElementById('cfgKey').value.trim();
+      if (!url || !key) return alert('Completa ambos campos');
+      localStorage.setItem('jemadae_url', url);
+      localStorage.setItem('jemadae_key', key);
+      location.reload();
+    }
+
+    async function init() {
+      const url = localStorage.getItem('jemadae_url');
+      const key = localStorage.getItem('jemadae_key');
+      if (!url || !key) {
+        document.getElementById('pantallaConfig').classList.remove('hidden');
+        return;
+      }
+      supabaseClient = supabase.createClient(url, key);
+      document.getElementById('appPrincipal').classList.remove('hidden');
+      document.getElementById('presFecha').value = hoy();
+      document.getElementById('pagoFecha').value = hoy();
+      document.getElementById('cfgUrl').value = url;
+      document.getElementById('cfgKey').value = key;
+      await cargarDatos();
+    }
+
+    async function cargarDatos() {
+      const [c, p, pg] = await Promise.all([
+        supabaseClient.from('clientes').select('*').order('creado_en', { ascending: false }),
+        supabaseClient.from('prestamos').select('*').order('creado_en', { ascending: false }),
+        supabaseClient.from('pagos').select('*').order('creado_en', { ascending: false })
+      ]);
+      if (c.error || p.error || pg.error) {
+        console.error(c.error, p.error, pg.error);
+        alert('Error conectando con Supabase. Revisa la URL y la llave en ⚙️');
+        return;
+      }
+      clientes = c.data || [];
+      prestamos = p.data || [];
+      pagos = pg.data || [];
+      render();
+    }
+
+    function datosPrestamo(pr) {
+      const monto = Number(pr.monto_prestado);
+      const interesPct = Number(pr.interes_porcentaje || 0);
+      const interesValor = monto * (interesPct / 100);
+      const totalEsperado = monto + interesValor;
+      const pagado = pagos.filter(x => x.prestamo_id === pr.id).reduce((s, x) => s + Number(x.monto_pago), 0);
+      const saldo = Math.max(0, totalEsperado - pagado);
+      const estado = saldo <= 0.01 ? 'Pagado' : 'Activo';
+      const cliente = clientes.find(c => c.id === pr.cliente_id);
+      return { monto, interesPct, interesValor, totalEsperado, pagado, saldo, estado, cliente };
+    }
+
+    function render() {
+      // Resumen
+      let totPrestado = 0, totRecuperado = 0, totSaldo = 0, totInteres = 0;
+      prestamos.forEach(pr => {
+        const d = datosPrestamo(pr);
+        totPrestado += d.monto;
+        totInteres += d.interesValor;
+        totSaldo += d.saldo;
+      });
+      pagos.forEach(pg => totRecuperado += Number(pg.monto_pago));
+      document.getElementById('resPrestado').textContent = formatCOP(totPrestado);
+      document.getElementById('resRecuperado').textContent = formatCOP(totRecuperado);
+      document.getElementById('resSaldo').textContent = formatCOP(totSaldo);
+      document.getElementById('resIntereses').textContent = formatCOP(totInteres);
+
+      // Préstamos
+      const vPrest = document.getElementById('vista-prestamos');
+      vPrest.innerHTML = prestamos.length === 0
+        ? '<p class="text-slate-400 card p-4">No hay préstamos registrados.</p>'
+        : prestamos.map(pr => {
+            const d = datosPrestamo(pr);
+            const pct = d.totalEsperado > 0 ? Math.min(100, (d.pagado / d.totalEsperado) * 100) : 0;
+            const wapp = d.cliente?.whatsapp ? linkWhatsApp(d.cliente.whatsapp, d.cliente.nombre, d.saldo) : null;
+            return `<div class="card p-4 space-y-2">
+              <div class="flex flex-wrap justify-between gap-2">
+                <div>
+                  <p class="font-bold text-lg">${d.cliente?.nombre || 'Sin cliente'}</p>
+                  <p class="text-xs text-slate-400">Cédula: ${d.cliente?.cedula || '—'} · Fecha: ${pr.fecha_prestamo || ''}</p>
+                </div>
+                <span class="${d.estado === 'Pagado' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-300'} px-3 py-1 rounded-full text-xs font-bold self-start">${d.estado}</span>
+              </div>
+              <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm pt-2">
+                <div><span class="text-slate-400">Prestado:</span> <b>${formatCOP(d.monto)}</b></div>
+                <div><span class="text-slate-400">Interés (${d.interesPct}%):</span> <b>${formatCOP(d.interesValor)}</b></div>
+                <div><span class="text-slate-400">Total:</span> <b>${formatCOP(d.totalEsperado)}</b></div>
+                <div><span class="text-slate-400">Pagado:</span> <b class="text-emerald-400">${formatCOP(d.pagado)}</b></div>
+              </div>
+              <div class="w-full bg-slate-700 h-2 rounded-full overflow-hidden">
+                <div class="bg-emerald-500 h-2" style="width:${pct}%"></div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <p class="text-sm">Saldo pendiente: <b class="text-amber-400">${formatCOP(d.saldo)}</b></p>
+                <div class="flex gap-2">
+                  ${wapp ? `<a href="${wapp}" target="_blank" class="bg-green-600 hover:bg-green-500 px-3 py-1.5 rounded-lg text-sm font-bold">WhatsApp</a>` : ''}
+                  <button onclick="abrirPagoRapido('${pr.id}')" class="bg-amber-400 text-slate-950 px-3 py-1.5 rounded-lg text-sm font-bold">Abonar</button>
+                  <button onclick="eliminarPrestamo('${pr.id}')" class="bg-red-500/20 text-red-400 px-3 py-1.5 rounded-lg text-sm">Eliminar</button>
+                </div>
+              </div>
+            </div>`;
+          }).join('');
+
+      // Clientes
+      const vCli = document.getElementById('vista-clientes');
+      vCli.innerHTML = clientes.length === 0
+        ? '<p class="text-slate-400 card p-4">No hay clientes registrados.</p>'
+        : clientes.map(c => {
+            const saldoCli = prestamos.filter(p => p.cliente_id === c.id).reduce((s, p) => s + datosPrestamo(p).saldo, 0);
+            const wapp = c.whatsapp ? linkWhatsApp(c.whatsapp, c.nombre, saldoCli) : null;
+            return `<div class="card p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p class="font-bold">${c.nombre}</p>
+                <p class="text-xs text-slate-400">Cédula: ${c.cedula || '—'} · Cel: ${c.whatsapp || '—'}</p>
+                <p class="text-sm mt-1">Saldo actual: <b class="text-amber-400">${formatCOP(saldoCli)}</b></p>
+              </div>
+              <div class="flex gap-2">
+                ${wapp ? `<a href="${wapp}" target="_blank" class="bg-green-600 px-3 py-1.5 rounded-lg text-sm font-bold">WhatsApp</a>` : ''}
+                <button onclick="eliminarCliente('${c.id}')" class="bg-red-500/20 text-red-400 px-3 py-1.5 rounded-lg text-sm">Eliminar</button>
+              </div>
+            </div>`;
+          }).join('');
+
+      // Pagos
+      const vPag = document.getElementById('vista-pagos');
+      vPag.innerHTML = pagos.length === 0
+        ? '<p class="text-slate-400 card p-4">Aún no hay pagos registrados.</p>'
+        : pagos.map(pg => {
+            const pr = prestamos.find(x => x.id === pg.prestamo_id);
+            const cli = pr ? clientes.find(c => c.id === pr.cliente_id) : null;
+            const badge = pg.metodo_pago === 'Efectivo' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-blue-500/20 text-blue-400';
+            return `<div class="card p-4 flex flex-wrap justify-between items-center gap-2">
+              <div>
+                <p class="font-bold">${cli?.nombre || 'Cliente'} <span class="text-xs font-normal text-slate-400">(${pg.fecha_pago})</span></p>
+                <p class="text-xs text-slate-400">${pg.nota || 'Sin nota'}</p>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="${badge} px-3 py-1 rounded-full text-xs font-bold">${pg.metodo_pago}</span>
+                <b class="text-emerald-400">${formatCOP(pg.monto_pago)}</b>
+                <button onclick="eliminarPago('${pg.id}')" class="text-red-400 text-sm">✕</button>
+              </div>
+            </div>`;
+          }).join('');
+    }
+
+    function linkWhatsApp(num, nombre, saldo) {
+      let clean = (num || '').replace(/\D/g, '');
+      if (clean.length === 10) clean = '57' + clean;
+      const txt = `Hola ${nombre}, te saluda de JEMADAE-PRESTO. Te recuerdo tu saldo pendiente: ${formatCOP(saldo)}.`;
+      return `https://wa.me/${clean}?text=${encodeURIComponent(txt)}`;
+    }
+
+    function cambiarTab(tab) {
+      ['prestamos','clientes','pagos'].forEach(t => {
+        document.getElementById('vista-' + t).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById('tab-' + t);
+        btn.className = t === tab
+          ? 'px-4 py-2 rounded-lg font-bold bg-emerald-500 text-slate-950'
+          : 'px-4 py-2 rounded-lg font-bold text-slate-300 hover:bg-slate-800';
+      });
+    }
+
+    function llenarSelectClientes() {
+      const sel = document.getElementById('presCliente');
+      sel.innerHTML = clientes.map(c => `<option value="${c.id}">${c.nombre} (${c.cedula || 'sin cédula'})</option>`).join('');
+    }
+
+    function llenarSelectPrestamos() {
+      const sel = document.getElementById('pagoPrestamo');
+      sel.innerHTML = prestamos.map(pr => {
+        const d = datosPrestamo(pr);
+        return `<option value="${pr.id}">${d.cliente?.nombre || 'Cliente'} — Saldo: ${formatCOP(d.saldo)}</option>`;
+      }).join('');
+    }
+
+    function abrirPagoRapido(prestamoId) {
+      abrirModal('modalPago');
+      document.getElementById('pagoPrestamo').value = prestamoId;
+    }
+
+    async function guardarCliente() {
+      const nombre = document.getElementById('cliNombre').value.trim();
+      if (!nombre) return alert('Escribe el nombre');
+      const { error } = await supabaseClient.from('clientes').insert([{
+        nombre,
+        cedula: document.getElementById('cliCedula').value.trim(),
+        whatsapp: document.getElementById('cliWhatsapp').value.trim()
+      }]);
+      if (error) return alert(error.message);
+      document.getElementById('cliNombre').value = '';
+      document.getElementById('cliCedula').value = '';
+      document.getElementById('cliWhatsapp').value = '';
+      cerrarModal('modalCliente');
+      await cargarDatos();
+    }
+
+    async function guardarPrestamo() {
+      const cliente_id = document.getElementById('presCliente').value;
+      const monto = Number(document.getElementById('presMonto').value);
+      const interes = Number(document.getElementById('presInteres').value || 0);
+      if (!cliente_id) return alert('Primero crea un cliente');
+      if (!monto || monto <= 0) return alert('Monto inválido');
+      const { error } = await supabaseClient.from('prestamos').insert([{
+        cliente_id,
+        monto_prestado: monto,
+        interes_porcentaje: interes,
+        fecha_prestamo: document.getElementById('presFecha').value || hoy(),
+        notas: document.getElementById('presNotas').value.trim()
+      }]);
+      if (error) return alert(error.message);
+      document.getElementById('presMonto').value = '';
+      document.getElementById('presNotas').value = '';
+      cerrarModal('modalPrestamo');
+      await cargarDatos();
+    }
+
+    async function guardarPago() {
+      const prestamo_id = document.getElementById('pagoPrestamo').value;
+      const monto = Number(document.getElementById('pagoMonto').value);
+      if (!prestamo_id) return alert('Primero crea un préstamo');
+      if (!monto || monto <= 0) return alert('Monto inválido');
+      const { error } = await supabaseClient.from('pagos').insert([{
+        prestamo_id,
+        monto_pago: monto,
+        metodo_pago: document.getElementById('pagoMetodo').value,
+        fecha_pago: document.getElementById('pagoFecha').value || hoy(),
+        nota: document.getElementById('pagoNota').value.trim()
+      }]);
+      if (error) return alert(error.message);
+      document.getElementById('pagoMonto').value = '';
+      document.getElementById('pagoNota').value = '';
+      cerrarModal('modalPago');
+      await cargarDatos();
+    }
+
+    async function eliminarCliente(id) {
+      if (!confirm('¿Eliminar cliente y todos sus préstamos?')) return;
+      await supabaseClient.from('clientes').delete().eq('id', id);
+      await cargarDatos();
+    }
+
+    async function eliminarPrestamo(id) {
+      if (!confirm('¿Eliminar este préstamo y sus pagos?')) return;
+      await supabaseClient.from('prestamos').delete().eq('id', id);
+      await cargarDatos();
+    }
+
+    async function eliminarPago(id) {
+      if (!confirm('¿Eliminar este pago?')) return;
+      await supabaseClient.from('pagos').delete().eq('id', id);
+      await cargarDatos();
+    }
+
+    document.getElementById('presMonto').addEventListener('input', () => {
+      const m = Number(document.getElementById('presMonto').value || 0);
+      const i = Number(document.getElementById('presInteres').value || 0);
+      document.getElementById('presPreview').textContent = m > 0
+        ? `Total a cobrar: ${formatCOP(m + m * i / 100)} (interés: ${formatCOP(m * i / 100)})`
+        : '';
+    });
+    document.getElementById('presInteres').addEventListener('input', () => {
+      document.getElementById('presMonto').dispatchEvent(new Event('input'));
+    });
+
+    init();
+  </script>
+</body>
+</html>
